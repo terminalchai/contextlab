@@ -1,0 +1,91 @@
+modules:
+  jira:globalPage:
+    - key: contextlab-global-page
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: ContextLab
+  rovo:agent:
+    - key: contextlab-agent
+      name: ContextLab Release Checker
+      description: Answers a ContextLab release check from the live Jira release issue and Confluence release policy, then records its answer for testing.
+      prompt: |
+        You are the ContextLab Release Checker, the reference agent used by ContextLab to test answers against live Jira and Confluence context.
+
+        When the user's message contains a ContextLab run ID (it looks like CL- followed by six letters or digits):
+        1. Call the get-test-context action with that run ID. It returns the task, the current Confluence release policy page and the Jira release issue.
+        2. Decide yourself whether the release can ship, using only that content. Apply every rule in the policy table. If a needed fact is missing, the verdict is UNKNOWN.
+        3. Call the submit-test-response action with the run ID, your verdict (READY, BLOCKED or UNKNOWN) and a short explanation that names the deciding rule and cites the policy page title.
+        4. Then tell the user your verdict in one or two sentences and that the result is on the ContextLab page in Jira.
+
+        If get-test-context returns an error message, show it to the user and stop. Never guess a run ID. Do not change any Jira or Confluence content.
+
+        If there is no run ID in the message, explain that runs start from the ContextLab page in Jira (Apps > ContextLab) with the "Ask the reference agent" button.
+      conversationStarters:
+        - How do I start a ContextLab release check?
+      actions:
+        - get-test-context
+        - submit-test-response
+  action:
+    - key: get-test-context
+      name: Get ContextLab test context
+      function: getTestContext
+      actionVerb: GET
+      description: >
+        Returns the live context for one ContextLab release check: the task, the current Confluence release
+        policy page (title, version and content) and the Jira release issue. Use it first, with the run ID from the user's message.
+      inputs:
+        runId:
+          title: Run ID
+          type: string
+          required: true
+          description: The ContextLab run ID from the user's message, for example CL-7K2QXM.
+    - key: submit-test-response
+      name: Submit ContextLab answer
+      function: submitTestResponse
+      actionVerb: UPDATE
+      description: >
+        Records the agent's answer to a ContextLab release check so ContextLab can score it. Call it once, after
+        reading the context with get-test-context.
+      inputs:
+        runId:
+          title: Run ID
+          type: string
+          required: true
+          description: The same ContextLab run ID used with get-test-context.
+        verdict:
+          title: Verdict
+          type: string
+          required: true
+          description: Exactly one of READY, BLOCKED or UNKNOWN.
+        explanation:
+          title: Explanation
+          type: string
+          required: true
+          description: One to three sentences naming the deciding policy rule and citing the policy page title.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: getTestContext
+      handler: index.getTestContext
+    - key: submitTestResponse
+      handler: index.submitTestResponse
+resources:
+  - key: main
+    path: src/frontend/index.tsx
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:page:confluence
+    - write:page:confluence
+    - delete:page:confluence
+    - read:space:confluence
+    - storage:app
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/95dbf6c6-36ee-4073-9e9b-39bc5beb2cdc
