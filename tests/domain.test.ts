@@ -129,3 +129,12 @@ describe('classifyPair', () => {
     expect(classifyPair(undefined, 'PASS')).toBe('inconclusive');
   });
 });
+
+import { sampleRun } from '../src/backend/sample';
+describe('recorded sample run', () => {
+  it('re-scores the recorded answers with the live scoring code', () => {
+    const s = sampleRun();
+    expect(s.comparisons.map((c) => c.outcome)).toEqual(['stable pass', 'stable pass']);
+    expect(s.comparisons.every((c) => c.control.status === 'FAIL')).toBe(true);
+  });
+});

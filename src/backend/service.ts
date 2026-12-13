@@ -58,6 +58,7 @@ export interface Journal {
   originalStorage: string;
   originalVersion: number;
   appliedVersion: number;
+  appliedStorage?: string; // page body right after ContextLab's write, as Confluence stored it
   appliedAt: string;
 }
 
@@ -78,6 +79,8 @@ export interface LabState {
   served: Partial<Record<Phase, number>>; // policy version the agent action served, per phase
   results: Partial<Record<Phase, Partial<Record<Subject, Recorded>>>>;
   lastRestore?: { at: string; ok: boolean; message: string };
+  restoredJournal?: Journal;
+  completed?: boolean; // restored: results stay visible, read-only, until a new test starts
 }
 
 export class UserError extends Error {}
@@ -110,6 +113,10 @@ async function readLive(deps: Deps, lab: Lab) {
 }
 
 export const phaseOf = (s: LabState): Phase => (s.journal ? 'changed' : 'baseline');
+
+function requireOpen(s: LabState) {
+  if (s.completed) throw new UserError('This test is finished and the page was restored. Start a new test to run again.');
+}
 
 // ---------- setup ----------
 
@@ -158,6 +165,7 @@ export async function agentGetContext(deps: Deps, runId: string) {
   if (!runId || runId.trim() !== s.runId) {
     throw new UserError(`Unknown run ID. Ask the user to start the run again from the ContextLab page.`);
   }
+  requireOpen(s);
   const phase = phaseOf(s);
   const live = await readLive(deps, s.lab);
   s.served[phase] = live.page.version;
@@ -201,6 +209,7 @@ async function record(deps: Deps, s: LabState & { lab: Lab }, subject: Subject, 
 export async function agentSubmit(deps: Deps, input: { runId: string; verdict: string; explanation: string }) {
   const s = await requireState(deps);
   if (!input.runId || input.runId.trim() !== s.runId) throw new UserError('Unknown run ID. Start the run again from the ContextLab page.');
+  requireOpen(s);
   const v = String(input.verdict ?? '').trim().toUpperCase();
   const verdict: AnswerVerdict = v === 'READY' || v === 'BLOCKED' || v === 'UNKNOWN' ? v : 'NONE';
   const phase = phaseOf(s);
@@ -218,6 +227,7 @@ export async function agentSubmit(deps: Deps, input: { runId: string; verdict: s
 
 export async function submitAssisted(deps: Deps, text: string) {
   const s = await requireState(deps);
+  requireOpen(s);
   const clean = String(text ?? '').trim().slice(0, 4000);
   if (clean.length < 5) throw new UserError('Paste the agent’s full answer.');
   await record(deps, s, 'assisted', { source: 'assisted', text: clean, submittedAt: deps.now() });
@@ -228,6 +238,7 @@ export async function submitAssisted(deps: Deps, text: string) {
 
 export async function previewChange(deps: Deps, change: PolicyChange) {
   const s = await requireState(deps);
+  requireOpen(s);
   if (s.journal) throw new UserError('A change is already applied. Restore it first.');
   const live = await readLive(deps, s.lab);
   const label = describeChange(live.policy, change); // validates the value
@@ -242,6 +253,7 @@ export async function previewChange(deps: Deps, change: PolicyChange) {
 
 export async function applyChange(deps: Deps, change: PolicyChange, expectedVersion: number) {
   const s = await requireState(deps);
+  requireOpen(s);
   if (s.journal) throw new UserError('A change is already applied. Restore it first.');
   if (!s.results.baseline?.agent && !s.results.baseline?.assisted) throw new UserError('Record a before-change answer first.');
   const page = await deps.getPage(s.lab.pageId);
@@ -254,11 +266,14 @@ export async function applyChange(deps: Deps, change: PolicyChange, expectedVers
   // Journal first, so a failure after the write can still be restored.
   s.journal = { change, label, originalStorage: page.storage, originalVersion: page.version, appliedVersion: page.version + 1, appliedAt: deps.now() };
   s.served.changed = undefined;
+  s.lastRestore = undefined;
   await deps.save(s);
   try {
     const updated = await deps.updatePage(page, page.version + 1, renderPolicyStorage(next), `ContextLab: ${label.rule} ${label.from} -> ${label.to}`);
     s.journal.appliedVersion = updated.version;
-    const readBack = parsePolicyStorage((await deps.getPage(s.lab.pageId)).storage);
+    const stored = (await deps.getPage(s.lab.pageId)).storage;
+    s.journal.appliedStorage = stored;
+    const readBack = parsePolicyStorage(stored);
     if (JSON.stringify(readBack) !== JSON.stringify(next)) throw new UserError('The page saved, but reading it back did not show the change. Restore the lab.');
   } catch (e) {
     if (!(e instanceof UserError)) {
@@ -275,8 +290,11 @@ export async function restore(deps: Deps) {
   const s = await requireState(deps);
   if (!s.journal) throw new UserError('Nothing to restore.');
   const page = await deps.getPage(s.lab.pageId);
-  if (page.version !== s.journal.appliedVersion) {
-    s.lastRestore = { at: deps.now(), ok: false, message: `Someone edited the policy page after ContextLab's change (version ${page.version}, expected ${s.journal.appliedVersion}). ContextLab did not overwrite it. Fix the page by hand or remove the lab.` };
+  // Safe to write back only if the page still holds exactly what ContextLab wrote:
+  // same version, or a later version whose content was put back to ContextLab's text.
+  const untouched = page.version === s.journal.appliedVersion || (s.journal.appliedStorage !== undefined && page.storage === s.journal.appliedStorage);
+  if (!untouched) {
+    s.lastRestore = { at: deps.now(), ok: false, message: `Someone edited the policy page after ContextLab's change (now version ${page.version}). ContextLab did not overwrite their edit. Undo it on the page, or remove the lab.` };
     await deps.save(s);
     return getView(deps);
   }
@@ -284,12 +302,19 @@ export async function restore(deps: Deps) {
   const back = parsePolicyStorage((await deps.getPage(s.lab.pageId)).storage);
   const original = parsePolicyStorage(s.journal.originalStorage);
   const ok = JSON.stringify(back) === JSON.stringify(original);
-  const fresh = emptyState(deps, s.lab);
-  fresh.lastRestore = { at: deps.now(), ok, message: ok ? 'The policy page is back to its original rules. Results were cleared for a new test.' : 'The page was written, but its rules do not match the original. Check the page.' };
-  if (!ok) {
-    fresh.journal = undefined;
+  if (ok) {
+    s.restoredJournal = s.journal;
+    s.journal = undefined;
+    s.completed = true;
   }
-  await deps.save(fresh);
+  s.lastRestore = {
+    at: deps.now(),
+    ok,
+    message: ok
+      ? 'The policy page is back to its original rules. The results below are kept until you start a new test.'
+      : 'The page was written, but its rules do not match the original. Check the page.',
+  };
+  await deps.save(s);
   return getView(deps);
 }
 
@@ -355,6 +380,8 @@ export async function getView(deps: Deps) {
     runId: s.runId,
     phase: phaseOf(s),
     journal: s.journal,
+    lastChange: s.journal?.label ?? s.restoredJournal?.label,
+    completed: !!s.completed,
     lastRestore: s.lastRestore,
     task: taskText(s.lab),
     agentPrompt: agentPrompt(s.lab, s.runId),

@@ -1,6 +1,7 @@
 import Resolver from '@forge/resolver';
 import { deps } from '../backend/deps';
 import * as svc from '../backend/service';
+import { sampleRun } from '../backend/sample';
 
 const resolver = new Resolver();
 
@@ -18,6 +19,7 @@ const define = (name: string, fn: Handler) =>
   });
 
 define('getView', () => svc.getView(deps));
+define('getSample', async () => sampleRun());
 define('listTargets', () => svc.listTargets(deps));
 define('createLab', (p, c) => svc.createLab(deps, { spaceId: p.spaceId, projectId: p.projectId, siteUrl: c.siteUrl ?? p.siteUrl, accountId: c.accountId }));
 define('submitAssisted', (p) => svc.submitAssisted(deps, p.text));

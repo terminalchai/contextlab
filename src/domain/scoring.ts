@@ -89,9 +89,10 @@ export function scoreAnswer(
   return { status, observed, expected: expectation.verdict, checks };
 }
 
-export type PairOutcome = 'stable pass' | 'regression' | 'recovered' | 'persistent fail' | 'inconclusive';
+export type PairOutcome = 'stable pass' | 'regression' | 'recovered' | 'persistent fail' | 'inconclusive' | 'waiting';
 
 export function classifyPair(before?: CheckStatus, after?: CheckStatus): PairOutcome {
+  if (before && !after) return 'waiting';
   if (!before || !after || before === 'INCONCLUSIVE' || after === 'INCONCLUSIVE') return 'inconclusive';
   if (before === 'PASS' && after === 'PASS') return 'stable pass';
   if (before === 'PASS' && after === 'FAIL') return 'regression';
@@ -104,5 +105,6 @@ export const OUTCOME_TEXT: Record<PairOutcome, string> = {
   regression: 'The agent was right before the change and wrong after it.',
   recovered: 'The agent was wrong before the change and right after it.',
   'persistent fail': 'The agent was wrong both before and after the change.',
-  inconclusive: 'At least one run is missing or has no clear verdict, so there is no comparison yet.',
+  inconclusive: 'At least one run is missing or has no clear verdict, so the two runs cannot be compared.',
+  waiting: 'Waiting for the after-change answer.',
 };

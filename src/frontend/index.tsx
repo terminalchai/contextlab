@@ -73,6 +73,8 @@ const outcomeLozenge = (o: string) =>
     <Lozenge appearance="removed" isBold>regression</Lozenge>
   ) : o === 'stable pass' || o === 'recovered' ? (
     <Lozenge appearance="success" isBold>{o}</Lozenge>
+  ) : o === 'waiting' ? (
+    <Lozenge appearance="inprogress">waiting</Lozenge>
   ) : o === 'persistent fail' ? (
     <Lozenge appearance="removed">{o}</Lozenge>
   ) : (
@@ -148,14 +150,48 @@ function Setup({ onDone, siteUrl }: { onDone: (v: any) => void; siteUrl?: string
   );
 }
 
-function RunPanel({ view, rovoOn, onView, setError }: { view: any; rovoOn: boolean | null; onView: (v: any) => void; setError: (e: string | null) => void }) {
+function RunPanel(props: { view: any; rovoOn: boolean | null; onView: (v: any) => void; setError: (e: string | null) => void }) {
+  if (props.view.completed) {
+    return <Text>This test is finished. Start a new test (bottom of the page) to run the agents again.</Text>;
+  }
+  return <RunPanelOpen {...props} />;
+}
+
+function RunPanelOpen({ view, rovoOn, onView, setError }: { view: any; rovoOn: boolean | null; onView: (v: any) => void; setError: (e: string | null) => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const phase = view.phase as 'baseline' | 'changed';
   const results = view.results?.[phase] ?? {};
 
-  const askAgent = () =>
-    rovo.open({ type: 'forge', agentKey: view.agent.key, agentName: view.agent.name, prompt: view.agentPrompt }).catch((e: any) => setError(e.message));
+  const [watching, setWatching] = useState(false);
+  const askAgent = async () => {
+    try {
+      await rovo.open({ type: 'forge', agentKey: view.agent.key, agentName: view.agent.name, prompt: view.agentPrompt });
+      setWatching(true);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+  const seen = results.agent?.answer?.submittedAt;
+  useEffect(() => {
+    if (!watching) return;
+    let tries = 0;
+    const timer = setInterval(async () => {
+      tries += 1;
+      try {
+        const v = await call('getView');
+        const now = v.results?.[v.phase]?.agent?.answer?.submittedAt;
+        if (now && now !== seen) {
+          onView(v);
+          setWatching(false);
+        }
+      } catch {
+        /* keep polling */
+      }
+      if (tries >= 40) setWatching(false);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [watching, seen]);
   const askRovo = () => rovo.open({ type: 'default', prompt: view.task }).catch((e: any) => setError(e.message));
 
   const paste = async () => {
@@ -191,6 +227,12 @@ function RunPanel({ view, rovoOn, onView, setError }: { view: any; rovoOn: boole
           Refresh results
         </Button>
       </ButtonGroup>
+      {watching && (
+        <Inline space="space.100" alignBlock="center">
+          <Spinner size="small" label="Waiting for the reference agent" />
+          <Text>Waiting for the reference agent. When Rovo asks you to review its answer, choose Confirm; this page updates by itself.</Text>
+        </Inline>
+      )}
       <Text>
         Run ID <Strong>{view.runId}</Strong>. The reference agent records its own answer. For any other agent, paste its reply here:
       </Text>
@@ -219,6 +261,13 @@ function ChangePanel({ view, onView, setError }: { view: any; onView: (v: any) =
   const [busy, setBusy] = useState(false);
   const hasBaseline = !!(view.results?.baseline?.agent || view.results?.baseline?.assisted);
 
+  if (view.completed && view.lastChange) {
+    return (
+      <Text>
+        Tested change: {view.lastChange.rule} {view.lastChange.from} → {view.lastChange.to}. It was applied and then restored.
+      </Text>
+    );
+  }
   if (view.journal) {
     const j = view.journal;
     return (
@@ -310,7 +359,7 @@ function ChangePanel({ view, onView, setError }: { view: any; onView: (v: any) =
   );
 }
 
-function Compare({ view, onView, setError }: { view: any; onView: (v: any) => void; setError: (e: string | null) => void }) {
+function Compare({ view, onView, setError, labels }: { view: any; onView: (v: any) => void; setError: (e: string | null) => void; labels?: Record<string, string> }) {
   const [busy, setBusy] = useState(false);
   if (!view.comparisons?.length) return <Text>Results appear here once an agent has answered.</Text>;
 
@@ -342,11 +391,13 @@ function Compare({ view, onView, setError }: { view: any; onView: (v: any) => vo
           { key: 'p', cells: [{ key: 'a', content: <Text>Policy version</Text> }, { key: 'b', content: cell(c.before, (r) => <Text>{r.policyVersion}</Text>) }, { key: 'c', content: cell(c.after, (r) => <Text>{r.policyVersion}</Text>) }] },
           { key: 'r', cells: [{ key: 'a', content: <Text>Result</Text> }, { key: 'b', content: cell(c.before, (r) => statusLozenge(r.score.status)) }, { key: 'c', content: cell(c.after, (r) => statusLozenge(r.score.status)) }] },
         ];
-        const failed = [c.before, c.after].filter(Boolean).flatMap((r: any) => r.score.checks.filter((k: any) => k.status !== 'PASS'));
+        const failed = ([['Before', c.before], ['After', c.after]] as [string, any][])
+          .filter(([, r]) => r)
+          .flatMap(([when, r]) => r.score.checks.filter((k: any) => k.status !== 'PASS').map((k: any) => ({ ...k, when })));
         return (
           <Stack key={c.subject} space="space.100">
             <Inline space="space.100" alignBlock="center">
-              <Heading size="small">{SUBJECT_LABEL[c.subject]}</Heading>
+              <Heading size="small">{(labels ?? SUBJECT_LABEL)[c.subject]}</Heading>
               {outcomeLozenge(c.outcome)}
             </Inline>
             <Text>{c.outcomeText}</Text>
@@ -360,7 +411,7 @@ function Compare({ view, onView, setError }: { view: any; onView: (v: any) => vo
               <Stack space="space.050">
                 {failed.map((k: any, i: number) => (
                   <Text key={i}>
-                    {k.name}: {k.detail}
+                    {k.when} the change, {k.name.toLowerCase()}: {k.detail}
                   </Text>
                 ))}
               </Stack>
@@ -383,6 +434,43 @@ function Compare({ view, onView, setError }: { view: any; onView: (v: any) => vo
           </Button>
           <Text>Puts the original rules back, only if nobody else edited the page since.</Text>
         </Inline>
+      )}
+    </Stack>
+  );
+}
+
+function SampleRun() {
+  const [sample, setSample] = useState<any>(null);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const toggle = async () => {
+    if (!sample) {
+      try {
+        setSample(await call('getSample'));
+      } catch (e: any) {
+        setError(e.message);
+      }
+    }
+    setOpen(!open);
+  };
+  return (
+    <Stack space="space.150">
+      <Inline>
+        <Button appearance="subtle" onClick={toggle}>
+          {open ? 'Hide the recorded example' : 'See a recorded example run'}
+        </Button>
+      </Inline>
+      {error && <Text>{error}</Text>}
+      {open && sample && (
+        <Stack space="space.150">
+          <SectionMessage appearance="discovery" title="Recorded example, not a live run">
+            <Text>
+              Real answers from {sample.recordedOn}, after changing {sample.change.rule} from {sample.change.from} to {sample.change.to}. They are
+              scored by the same code as live runs.
+            </Text>
+          </SectionMessage>
+          <Compare view={{ comparisons: sample.comparisons }} onView={() => undefined} setError={() => undefined} labels={sample.agents} />
+        </Stack>
       )}
     </Stack>
   );
@@ -427,10 +515,7 @@ const App = () => {
 
   return (
     <Stack space="space.300">
-      <Stack space="space.100">
-        <Heading size="large">ContextLab</Heading>
-        <Text>Your AI agent passed yesterday. Your policy changed today. Check that it still gives the right answer.</Text>
-      </Stack>
+      <Text>Your AI agent passed yesterday. Your policy changed today. Check that it still gives the right answer.</Text>
       {error && (
         <SectionMessage appearance="error">
           <Text>{error}</Text>
@@ -438,6 +523,7 @@ const App = () => {
       )}
       {!view && !error && <Spinner label="Loading ContextLab" />}
       {view && !view.hasLab && <Setup onDone={setView} siteUrl={siteUrl} />}
+      {view && (!view.hasLab || rovoOn === false) && <SampleRun />}
       {view?.hasLab && (
         <Stack space="space.250">
           {view.lastRestore && (
@@ -492,17 +578,17 @@ const App = () => {
               </Button>
             ) : (
               <>
-                <Text>Delete the lab page and issue?</Text>
+                <Text>Move the lab page to the Confluence trash and delete the lab issue?</Text>
                 <Button appearance="danger" onClick={remove}>
-                  Delete them
+                  Remove them
                 </Button>
                 <Button appearance="subtle" onClick={() => setConfirmRemove(false)}>
                   Cancel
                 </Button>
               </>
             )}
-            {!view.journal && (view.results?.baseline || view.results?.changed) && (
-              <Button appearance="subtle" onClick={async () => setView(await call('newTest'))}>
+            {!view.journal && (view.completed || view.results?.baseline || view.results?.changed) && (
+              <Button appearance={view.completed ? 'primary' : 'subtle'} onClick={async () => setView(await call('newTest'))}>
                 Start a new test
               </Button>
             )}

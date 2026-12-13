@@ -125,17 +125,32 @@ describe('ContextLab workflow', () => {
     await expect(svc.applyChange(f.deps, { rule: 'releaseFreeze', value: 'on' }, 1)).rejects.toThrow(/changed since the preview/);
   });
 
-  it('restores the original policy and starts a fresh run', async () => {
+  it('restores the original policy, keeps the results, and locks the finished test', async () => {
     const v: any = await setup();
     const original = f.pages.get('pg1')!.storage;
     await svc.submitAssisted(f.deps, 'READY per release policy');
     await svc.applyChange(f.deps, { rule: 'releaseFreeze', value: 'on' }, 1);
+    await svc.submitAssisted(f.deps, 'BLOCKED: the release policy has a freeze on');
     const r: any = await svc.restore(f.deps);
     expect(r.lastRestore.ok).toBe(true);
     expect(f.pages.get('pg1')!.storage).toBe(original);
     expect(f.pages.get('pg1')!.version).toBe(3);
-    expect(r.runId).not.toBe(v.runId);
-    expect(r.phase).toBe('baseline');
+    expect(r.completed).toBe(true);
+    expect(r.comparisons[0].outcome).toBe('stable pass'); // results survive the restore
+    expect(r.lastChange.to).toBe('On');
+    await expect(svc.submitAssisted(f.deps, 'READY per release policy')).rejects.toThrow(/Start a new test/);
+    await expect(svc.applyChange(f.deps, { rule: 'releaseFreeze', value: 'on' }, 3)).rejects.toThrow(/Start a new test/);
+    await expect(svc.agentGetContext(f.deps, v.runId)).rejects.toThrow(/Start a new test/);
+    const n: any = await svc.newTest(f.deps);
+    expect(n.runId).not.toBe(v.runId);
+    expect(n.completed).toBe(false);
+    expect(n.comparisons).toHaveLength(0);
+  });
+
+  it('says waiting, not inconclusive, before the after-change answer', async () => {
+    await setup();
+    const v: any = await svc.submitAssisted(f.deps, 'READY per release policy');
+    expect(v.comparisons[0].outcome).toBe('waiting');
   });
 
   it('does not overwrite a page someone else edited after the change', async () => {
@@ -150,6 +165,20 @@ describe('ContextLab workflow', () => {
     expect(r.lastRestore.message).toMatch(/did not overwrite/);
     expect(f.pages.get('pg1')!.storage).toContain('Human edit');
     expect(r.journal).toBeTruthy();
+  });
+
+  it('restores once the other edit is undone, even though the version moved on', async () => {
+    await setup();
+    const original = f.pages.get('pg1')!.storage;
+    await svc.submitAssisted(f.deps, 'READY per release policy');
+    await svc.applyChange(f.deps, { rule: 'releaseFreeze', value: 'on' }, 1);
+    const page = f.pages.get('pg1')!;
+    const applied = page.storage;
+    page.version = 4; // edited, then put back by hand
+    page.storage = applied;
+    const r: any = await svc.restore(f.deps);
+    expect(r.lastRestore.ok).toBe(true);
+    expect(f.pages.get('pg1')!.storage).toBe(original);
   });
 
   it('removes the lab page, issue and stored state', async () => {

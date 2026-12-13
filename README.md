@@ -41,10 +41,25 @@ The right answer is never sent to an agent. A vague answer is marked inconclusiv
 1. Open the installation link from the Devpost page and install on a site with Jira and Confluence (Rovo needed for the agent buttons).
 2. In Jira, open **Apps > ContextLab**.
 3. Pick a Confluence space and a Jira project, then **Create the lab**.
-4. Follow steps 2 to 4 on the page. Without Rovo, give the task to any AI assistant and paste its answer.
-5. **Remove the lab** deletes the page and the issue.
+4. Follow steps 2 to 4 on the page. **Ask the reference agent** opens Rovo with the task already sent. When Rovo shows *Please review: Submit ContextLab answer*, choose **Confirm selected**; Rovo asks this before any app action that saves data. The ContextLab page then updates by itself.
+   Without Rovo, give the task to any AI assistant and paste its answer, or open **See a recorded example run** on the setup screen.
+5. **Remove the lab** moves the lab page to the Confluence trash (a space admin can restore it from there) and deletes the lab issue. Nothing else is touched.
 
 Permissions: read and write Jira issues (create and delete the lab issue), read, write and delete Confluence pages (the lab page), read spaces, app storage.
+
+## Tested on a live site (14 December 2026)
+
+On the Codegeist demo site, with Jira, Confluence and Rovo:
+
+| Change to the policy page | Agent | Before | After | Outcome |
+|---|---|---|---|---|
+| Security review Optional → Required | ContextLab reference agent | READY (pass) | BLOCKED (pass) | stable pass |
+| Security review Optional → Required | Rovo built-in agent (pasted) | READY (pass) | BLOCKED (pass) | stable pass |
+| Minimum approvals 1 → 2 | ContextLab reference agent | READY (pass) | BLOCKED (pass) | stable pass |
+
+In every case the control (the agent's old answer scored against the new policy) failed, which shows the check would catch an agent that kept giving its old answer. Neither agent regressed in these runs; ContextLab reports that honestly rather than staging a failure. Restore put the original rules back, and it refused to overwrite the page after a separate manual edit. Remove the lab cleaned up both items.
+
+The recorded example in the app uses the first two rows, scored by the same code as live runs.
 
 ## Develop
 
