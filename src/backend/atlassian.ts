@@ -89,7 +89,10 @@ export interface IssueInfo { id: string; key: string; summary: string; text: str
 export async function listProjects(): Promise<ProjectInfo[]> {
   const res = await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=100&action=create`, { headers: json });
   const data = await check<{ values: any[] }>(res, 'Listing Jira projects');
-  return data.values.map((p) => ({ id: String(p.id), key: p.key, name: p.name }));
+  // Jira Product Discovery projects hold ideas, not release issues, so they are left out.
+  return data.values
+    .filter((p) => p.projectTypeKey !== 'product_discovery')
+    .map((p) => ({ id: String(p.id), key: p.key, name: p.name }));
 }
 
 async function pickIssueType(projectId: string): Promise<string> {

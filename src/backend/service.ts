@@ -325,14 +325,28 @@ export async function newTest(deps: Deps) {
   return getView(deps);
 }
 
+// Removes what the current user is allowed to remove. A new Jira project often does not grant
+// "Delete issues" even to admins, so a failed delete is reported instead of blocking the removal.
 export async function removeLab(deps: Deps) {
   const s = await deps.load();
+  const leftOver: string[] = [];
   if (s?.lab) {
-    await deps.deleteIssue(s.lab.issueKey);
-    await deps.deletePage(s.lab.pageId);
+    try {
+      await deps.deleteIssue(s.lab.issueKey);
+    } catch {
+      leftOver.push(`the Jira issue ${s.lab.issueKey} (you may not have the "Delete issues" permission in that project)`);
+    }
+    try {
+      await deps.deletePage(s.lab.pageId);
+    } catch {
+      leftOver.push(`the Confluence page "${s.lab.pageTitle}"`);
+    }
   }
   await deps.save(undefined);
-  return getView(deps);
+  const view = await getView(deps);
+  return leftOver.length
+    ? { ...view, removeNote: `The lab was removed from ContextLab, but it could not delete ${leftOver.join(' or ')}. It is labelled as lab data; delete it yourself or leave it.` }
+    : view;
 }
 
 // ---------- view model for the page ----------

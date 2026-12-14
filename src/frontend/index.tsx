@@ -119,6 +119,16 @@ function Setup({ onDone, siteUrl }: { onDone: (v: any) => void; siteUrl?: string
       </SectionMessage>
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       {!targets && !error && <Spinner label="Loading spaces and projects" />}
+      {targets && (targets.spaces.length === 0 || targets.projects.length === 0) && (
+        <SectionMessage appearance="warning" title="Create a space and a project first">
+          {targets.spaces.length === 0 && (
+            <Text>No Confluence space you can add pages to was found. Create a space in Confluence (any template), then reload this page.</Text>
+          )}
+          {targets.projects.length === 0 && (
+            <Text>No Jira project you can create issues in was found. Create a Jira project (for example a Kanban or Scrum project), then reload this page.</Text>
+          )}
+        </SectionMessage>
+      )}
       {targets && (
         <Stack space="space.150">
           <Box>
@@ -522,6 +532,11 @@ const App = () => {
         </SectionMessage>
       )}
       {!view && !error && <Spinner label="Loading ContextLab" />}
+      {view?.removeNote && (
+        <SectionMessage appearance="warning">
+          <Text>{view.removeNote}</Text>
+        </SectionMessage>
+      )}
       {view && !view.hasLab && <Setup onDone={setView} siteUrl={siteUrl} />}
       {view && (!view.hasLab || rovoOn === false) && <SampleRun />}
       {view?.hasLab && (

@@ -190,6 +190,18 @@ describe('ContextLab workflow', () => {
     expect(f.getState()).toBeUndefined();
   });
 
+  it('still removes the lab when the user may not delete the issue, and says what is left', async () => {
+    await setup();
+    f.deps.deleteIssue = async () => {
+      throw new Error('Deleting the release issue failed (HTTP 403).');
+    };
+    const v: any = await svc.removeLab(f.deps);
+    expect(v.hasLab).toBe(false);
+    expect(f.pages.size).toBe(0);
+    expect(f.getState()).toBeUndefined();
+    expect(v.removeNote).toMatch(/could not delete the Jira issue .*Delete issues/);
+  });
+
   it('rejects junk from the agent without crashing', async () => {
     const v: any = await setup();
     await svc.agentSubmit(f.deps, { runId: v.runId, verdict: 'maybe', explanation: '' });

@@ -44,12 +44,14 @@ The right answer is never sent to an agent. A vague answer is marked inconclusiv
 
 ## Install (judges)
 
-1. Open the installation link from the Devpost page and install on a site with Jira and Confluence (Rovo needed for the agent buttons).
-2. In Jira, open **Apps > ContextLab**.
-3. Pick a Confluence space and a Jira project, then **Create the lab**.
+No ContextLab account or credentials are needed. A free Atlassian Cloud developer site works (tested on a brand-new one).
+
+1. As a site admin, open the installation link from the Devpost page and install ContextLab on both Jira and Confluence of the same site, approving the requested access. On a site created minutes earlier, the Jira install can fail once while Jira finishes setting up; click Install again.
+2. The site needs a Confluence space and a Jira project (Kanban or Scrum). If the setup screen says it found none, create one and reload. Rovo is needed for the agent buttons only.
+3. In Jira, open **Apps > ContextLab**, pick the space and project, then **Create the lab**.
 4. Follow steps 2 to 4 on the page. **Ask the reference agent** opens Rovo with the task already sent. When Rovo shows *Please review: Submit ContextLab answer*, choose **Confirm selected**; Rovo asks this before any app action that saves data. The ContextLab page then updates by itself.
    Without Rovo, give the task to any AI assistant and paste its answer, or open **See a recorded example run** on the setup screen.
-5. **Remove the lab** moves the lab page to the Confluence trash (a space admin can restore it from there) and deletes the lab issue. Nothing else is touched.
+5. **Remove the lab** moves the lab page to the Confluence trash (a space admin can restore it from there) and deletes the lab issue. Nothing else is touched. A new Jira project may not grant "Delete issues"; then ContextLab says so and leaves the issue, which is marked as lab data.
 
 Permissions: read and write Jira issues (create and delete the lab issue), read, write and delete Confluence pages (the lab page), read spaces, app storage.
 
