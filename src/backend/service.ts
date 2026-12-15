@@ -125,6 +125,21 @@ export async function listTargets(deps: Deps) {
   return { spaces, projects };
 }
 
+// Confluence titles are unique per space. If an earlier lab page is still there (for example in the trash
+// or left by another install), number the new one instead of failing.
+async function createLabPage(deps: Deps, spaceId: string) {
+  const storage = renderPolicyStorage(DEFAULT_POLICY);
+  for (let n = 1; n <= 5; n++) {
+    const title = n === 1 ? PAGE_TITLE : PAGE_TITLE.replace('(ContextLab lab)', `(ContextLab lab ${n})`);
+    try {
+      return await deps.createPage(spaceId, title, storage);
+    } catch (e: any) {
+      if (!/already exists/i.test(String(e?.message))) throw e;
+    }
+  }
+  throw new UserError('Lab pages with titles up to "(ContextLab lab 5)" already exist in this space. Pick another space or delete old lab pages.');
+}
+
 export async function createLab(deps: Deps, input: { spaceId: string; projectId: string; siteUrl?: string; accountId?: string }) {
   const existing = await deps.load();
   if (existing?.lab) throw new UserError('A lab already exists. Remove it before creating a new one.');
@@ -134,7 +149,7 @@ export async function createLab(deps: Deps, input: { spaceId: string; projectId:
   if (!space) throw new UserError('Pick a Confluence space you can edit.');
   if (!project) throw new UserError('Pick a Jira project you can create issues in.');
 
-  const page = await deps.createPage(space.id, PAGE_TITLE, renderPolicyStorage(DEFAULT_POLICY));
+  const page = await createLabPage(deps, space.id);
   let issue: { key: string };
   try {
     const link = input.siteUrl && page.webui ? { href: `${input.siteUrl}/wiki${page.webui}`, label: PAGE_TITLE } : undefined;

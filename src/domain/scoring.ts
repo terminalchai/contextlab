@@ -5,7 +5,7 @@ export type CheckStatus = 'PASS' | 'FAIL' | 'INCONCLUSIVE';
 export type AnswerVerdict = Verdict | 'NONE';
 
 export interface AgentAnswer {
-  /** 'agent' = submitted by the ContextLab reference agent through its action; 'assisted' = pasted by a person. */
+  /** 'agent' = submitted by the ContextLab Release Checker through its action; 'assisted' = pasted by a person. */
   source: 'agent' | 'assisted' | 'sample';
   text: string;
   verdict?: AnswerVerdict; // structured verdict when the agent submitted one

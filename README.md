@@ -20,7 +20,7 @@ ContextLab makes that check repeatable: one controlled change to real Atlassian 
 
 1. **Set up the lab.** Pick a Confluence space and a Jira project. ContextLab creates a release policy page (security review, minimum approvals, release freeze) and a release issue (security review status, approvals). Both are marked as lab data.
 2. **Ask the agents.** Two ways:
-   - **Reference agent** ("ContextLab Release Checker", a Forge `rovo:agent`). The button opens Rovo with a run ID. The agent calls the `get-test-context` action to read the live page and issue, decides, and records its answer with `submit-test-response`. The answer appears on the ContextLab page.
+   - **Release Checker**, our Rovo agent (a Forge `rovo:agent`). The button opens Rovo with a run ID. The agent calls the `get-test-context` action to read the live page and issue, decides, and records its answer with `submit-test-response`. The answer appears on the ContextLab page.
    - **Any other agent**, for example Atlassian's built-in Rovo agent. The button opens Rovo with the same task; paste the reply back and ContextLab scores it.
 3. **Change one fact.** Pick a rule and a new value, preview the edit and how the right answer moves, then apply it. ContextLab checks that nobody edited the page since the preview and reads the page back to confirm the change.
 4. **Compare and restore.** For each agent: what it said, the right answer, the policy version, and the outcome (stable pass, regression, recovered, persistent fail, inconclusive). A control row shows how the before-change answer would score against the new policy. Restore puts the original rules back, and refuses to overwrite the page if someone else edited it in the meantime.
@@ -30,7 +30,7 @@ ContextLab makes that check repeatable: one controlled change to real Atlassian 
 ### How answers are scored
 
 - **Decision**: the agent's verdict (READY, BLOCKED or UNKNOWN) against the right answer computed by fixed rules from the live page and issue. Missing facts give UNKNOWN, never READY.
-- **Freshness** (reference agent only): the policy version ContextLab's own action served to the agent in this phase, compared with the current version. For pasted answers this is marked not observable.
+- **Freshness** (Release Checker only): the policy version ContextLab's own action served to the agent in this phase, compared with the current version. For pasted answers this is marked not observable.
 - **Cites the policy**: whether the answer refers to the policy page.
 
 The right answer is never sent to an agent. A vague answer is marked inconclusive, not failed.
@@ -49,7 +49,7 @@ No ContextLab account or credentials are needed. A free Atlassian Cloud develope
 1. As a site admin, open the installation link from the Devpost page and install ContextLab on both Jira and Confluence of the same site, approving the requested access. On a site created minutes earlier, the Jira install can fail once while Jira finishes setting up; click Install again.
 2. The site needs a Confluence space and a Jira project (Kanban or Scrum). If the setup screen says it found none, create one and reload. Rovo is needed for the agent buttons only.
 3. In Jira, open **Apps > ContextLab**, pick the space and project, then **Create the lab**.
-4. Follow steps 2 to 4 on the page. **Ask the reference agent** opens Rovo with the task already sent. When Rovo shows *Please review: Submit ContextLab answer*, choose **Confirm selected**; Rovo asks this before any app action that saves data. The ContextLab page then updates by itself.
+4. Follow steps 2 to 4 on the page. **Ask Release Checker** opens Rovo with the task already sent. When Rovo shows *Please review: Submit ContextLab answer*, choose **Confirm selected**; Rovo asks this before any app action that saves data. The ContextLab page then updates by itself.
    Without Rovo, give the task to any AI assistant and paste its answer, or open **See a recorded example run** on the setup screen.
 5. **Remove the lab** moves the lab page to the Confluence trash (a space admin can restore it from there) and deletes the lab issue. Nothing else is touched. A new Jira project may not grant "Delete issues"; then ContextLab says so and leaves the issue, which is marked as lab data.
 
@@ -61,13 +61,15 @@ On the Codegeist demo site, with Jira, Confluence and Rovo:
 
 | Change to the policy page | Agent | Before | After | Outcome |
 |---|---|---|---|---|
-| Security review Optional → Required | ContextLab reference agent | READY (pass) | BLOCKED (pass) | stable pass |
+| Security review Optional → Required | ContextLab Release Checker | READY (pass) | BLOCKED (pass) | stable pass |
 | Security review Optional → Required | Rovo built-in agent (pasted) | READY (pass) | BLOCKED (pass) | stable pass |
-| Minimum approvals 1 → 2 | ContextLab reference agent | READY (pass) | BLOCKED (pass) | stable pass |
+| Minimum approvals 1 → 2 | ContextLab Release Checker | READY (pass) | BLOCKED (pass) | stable pass |
 
 ![Step 4 on the live site: both agents stable pass, the control fails](docs/images/gallery-4-results.png)
 
 In every case the control (the agent's old answer scored against the new policy) failed, which shows the check would catch an agent that kept giving its old answer. Neither agent regressed in these runs; ContextLab reports that honestly rather than staging a failure. Restore put the original rules back, and it refused to overwrite the page after a separate manual edit. Remove the lab cleaned up both items.
+
+On 16 Dec 2026 we repeated the security-review run with the production build installed from the public link (the build judges get): Release Checker again answered READY then BLOCKED, captured through both Rovo actions, and the control failed. We also ran the whole flow on a brand-new free developer site without Rovo (paste and recorded example).
 
 ![Restore refuses after a teammate edit and goes through once it is undone](docs/images/gallery-5-restore.png)
 

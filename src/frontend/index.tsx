@@ -82,7 +82,7 @@ const outcomeLozenge = (o: string) =>
   );
 
 const SUBJECT_LABEL: Record<string, string> = {
-  agent: 'ContextLab reference agent (answer captured automatically)',
+  agent: 'ContextLab Release Checker (answer captured automatically)',
   assisted: 'Any other agent (answer pasted by you)',
 };
 
@@ -224,11 +224,12 @@ function RunPanelOpen({ view, rovoOn, onView, setError }: { view: any; rovoOn: b
       {rovoOn === false && (
         <SectionMessage appearance="warning" title="Rovo is not available on this site">
           <Text>You can still test any AI assistant: give it the task above, then paste its answer below.</Text>
+          <Text>Or open &quot;See a recorded example run&quot; at the top of this page to see real Rovo answers scored by the same code.</Text>
         </SectionMessage>
       )}
       <ButtonGroup>
         <Button appearance="primary" isDisabled={rovoOn === false} onClick={askAgent}>
-          Ask the reference agent
+          Ask Release Checker
         </Button>
         <Button isDisabled={rovoOn === false} onClick={askRovo}>
           Ask Rovo (built-in agent)
@@ -239,12 +240,12 @@ function RunPanelOpen({ view, rovoOn, onView, setError }: { view: any; rovoOn: b
       </ButtonGroup>
       {watching && (
         <Inline space="space.100" alignBlock="center">
-          <Spinner size="small" label="Waiting for the reference agent" />
-          <Text>Waiting for the reference agent. When Rovo asks you to review its answer, choose Confirm; this page updates by itself.</Text>
+          <Spinner size="small" label="Waiting for Release Checker" />
+          <Text>Waiting for Release Checker. When Rovo asks you to review its answer, choose Confirm; this page updates by itself.</Text>
         </Inline>
       )}
       <Text>
-        Run ID <Strong>{view.runId}</Strong>. The reference agent records its own answer. For any other agent, paste its reply here:
+        Run ID <Strong>{view.runId}</Strong>. Release Checker records its own answer. For any other agent, paste its reply here:
       </Text>
       <TextArea placeholder="Paste the agent's full answer" value={text} onChange={(e: any) => setText(e.target.value)} />
       <Inline space="space.100" alignBlock="center">
@@ -254,7 +255,7 @@ function RunPanelOpen({ view, rovoOn, onView, setError }: { view: any; rovoOn: b
         {['agent', 'assisted'].map((s) =>
           results[s] ? (
             <Inline key={s} space="space.050" alignBlock="center">
-              <Text>{s === 'agent' ? 'Reference agent' : 'Pasted answer'}:</Text>
+              <Text>{s === 'agent' ? 'Release Checker' : 'Pasted answer'}:</Text>
               {statusLozenge(results[s].score.status)}
             </Inline>
           ) : null,
@@ -391,8 +392,20 @@ function Compare({ view, onView, setError, labels }: { view: any; onView: (v: an
     setBusy(false);
   };
 
+  // One line that ties the verdicts to the edit: which rule changed, the page versions, and how the right answer moved.
+  const change = view.lastChange;
+  const firstBefore = view.comparisons.find((c: any) => c.before)?.before;
+  const firstAfter = view.comparisons.find((c: any) => c.after)?.after;
+
   return (
     <Stack space="space.300">
+      {change && (
+        <Text>
+          What changed: <Strong>{change.rule}</Strong> {change.from} → <Strong>{change.to}</Strong>
+          {firstBefore && firstAfter ? ` (policy page version ${firstBefore.policyVersion} → ${firstAfter.policyVersion})` : ''}.
+          {firstBefore && firstAfter ? ` Right answer: ${firstBefore.expectation.verdict} → ${firstAfter.expectation.verdict}.` : ''}
+        </Text>
+      )}
       {view.comparisons.map((c: any) => {
         const cell = (r: any, f: (r: any) => React.ReactNode) => (r ? f(r) : <Text>—</Text>);
         const rows = [
@@ -479,7 +492,7 @@ function SampleRun() {
               scored by the same code as live runs.
             </Text>
           </SectionMessage>
-          <Compare view={{ comparisons: sample.comparisons }} onView={() => undefined} setError={() => undefined} labels={sample.agents} />
+          <Compare view={{ comparisons: sample.comparisons, lastChange: sample.change }} onView={() => undefined} setError={() => undefined} labels={sample.agents} />
         </Stack>
       )}
     </Stack>

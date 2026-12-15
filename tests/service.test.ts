@@ -190,6 +190,17 @@ describe('ContextLab workflow', () => {
     expect(f.getState()).toBeUndefined();
   });
 
+  it('numbers the lab page when a page with the same title already exists in the space', async () => {
+    const real = f.deps.createPage;
+    f.deps.createPage = async (space, title, storage) => {
+      if (title === svc.PAGE_TITLE) throw new Error('Creating the policy page failed (HTTP 400). A page with this title already exists');
+      return real(space, title, storage);
+    };
+    const v: any = await setup();
+    expect(v.lab.pageTitle).toBe('Payments release policy (ContextLab lab 2)');
+    expect(v.task).toContain('(ContextLab lab 2)');
+  });
+
   it('still removes the lab when the user may not delete the issue, and says what is left', async () => {
     await setup();
     f.deps.deleteIssue = async () => {

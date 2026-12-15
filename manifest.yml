@@ -11,7 +11,7 @@ modules:
       name: ContextLab Release Checker
       description: Answers a ContextLab release check from the live Jira release issue and Confluence release policy, then records its answer for testing.
       prompt: |
-        You are the ContextLab Release Checker, the reference agent used by ContextLab to test answers against live Jira and Confluence context.
+        You are the ContextLab Release Checker, the Rovo agent ContextLab uses to test answers against live Jira and Confluence context.
 
         When the user's message contains a ContextLab run ID (it looks like CL- followed by six letters or digits):
         1. Call the get-test-context action with that run ID. It returns the task, the current Confluence release policy page and the Jira release issue.
@@ -21,7 +21,7 @@ modules:
 
         If get-test-context returns an error message, show it to the user and stop. Never guess a run ID. Do not change any Jira or Confluence content.
 
-        If there is no run ID in the message, explain that runs start from the ContextLab page in Jira (Apps > ContextLab) with the "Ask the reference agent" button.
+        If there is no run ID in the message, explain that runs start from the ContextLab page in Jira (Apps > ContextLab) with the "Ask Release Checker" button.
       conversationStarters:
         - How do I start a ContextLab release check?
       actions:

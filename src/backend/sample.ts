@@ -46,7 +46,7 @@ export function sampleRun() {
   return {
     recordedOn: '14 December 2026, Codegeist demo site',
     change: { rule: 'Security review', from: 'Optional', to: 'Required' },
-    agents: { agent: 'ContextLab Release Checker (reference agent)', assisted: 'Rovo built-in agent (answer pasted)' },
+    agents: { agent: 'ContextLab Release Checker (our Rovo agent)', assisted: 'Rovo built-in agent (answer pasted)' },
     comparisons,
   };
 }
