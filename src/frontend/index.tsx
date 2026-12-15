@@ -174,17 +174,21 @@ function RunPanelOpen({ view, rovoOn, onView, setError }: { view: any; rovoOn: b
   const results = view.results?.[phase] ?? {};
 
   const [watching, setWatching] = useState(false);
+  // Opening or confirming in the Rovo panel can reload this frame, which loses `watching`. So the panel also
+  // polls quietly on load while this phase has no Release Checker answer yet.
+  const [polling, setPolling] = useState(!results.agent);
   const askAgent = async () => {
     try {
       await rovo.open({ type: 'forge', agentKey: view.agent.key, agentName: view.agent.name, prompt: view.agentPrompt });
       setWatching(true);
+      setPolling(true);
     } catch (e: any) {
       setError(e.message);
     }
   };
   const seen = results.agent?.answer?.submittedAt;
   useEffect(() => {
-    if (!watching) return;
+    if (!polling) return;
     let tries = 0;
     const timer = setInterval(async () => {
       tries += 1;
@@ -194,14 +198,18 @@ function RunPanelOpen({ view, rovoOn, onView, setError }: { view: any; rovoOn: b
         if (now && now !== seen) {
           onView(v);
           setWatching(false);
+          setPolling(false);
         }
       } catch {
         /* keep polling */
       }
-      if (tries >= 40) setWatching(false);
+      if (tries >= 40) {
+        setWatching(false);
+        setPolling(false);
+      }
     }, 4000);
     return () => clearInterval(timer);
-  }, [watching, seen]);
+  }, [polling, seen]);
   const askRovo = () => rovo.open({ type: 'default', prompt: view.task }).catch((e: any) => setError(e.message));
 
   const paste = async () => {
