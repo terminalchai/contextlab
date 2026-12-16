@@ -10,7 +10,7 @@ Built for Atlassian Codegeist 2026, category **Apps for Software Teams**, bonus 
 
 ## Why
 
-Teams now let AI agents answer questions like "can this ship?" from Jira and Confluence. Those answers depend on content that changes every day. When a policy page changes, nobody re-checks the agent. An agent that still says "ready" after a security review became mandatory is a real risk, and today there is no simple way to see it.
+Teams now let AI agents answer questions like "can this ship?" from Jira and Confluence. Those answers depend on content that changes every day. When a security review becomes mandatory, an outdated "ready" verdict could lead a team to ship without it. ContextLab gives a release manager a repeatable way to check whether their agent has picked up the change.
 
 ContextLab makes that check repeatable: one controlled change to real Atlassian content, the same question before and after, and a right answer worked out independently from the live page.
 
